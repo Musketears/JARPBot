@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM python:3.12-slim
+FROM python:3.13-slim
 
 # ffmpeg: download post-processing + playback. libopus0: Discord voice encoding.
 # fonts-dejavu-core: Wrapped images. deno: yt-dlp needs a JS runtime for YouTube.
