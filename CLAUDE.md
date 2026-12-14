@@ -4,9 +4,21 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Active Project
 
-The active project is `musicBot2/`. The legacy directories (`musicBot/`, `musicBotDB/`, `8ball/`, `gacha/`, `JARPSlots/`) are older implementations and generally should not be modified.
+The active project is `jarp-music/`: the music bot alone, packaged as a Docker container
+(see `jarp-music/README.md` for running, deploying and how it works). Its commands:
 
-## Commands
+```bash
+cd jarp-music
+uv sync && uv run pytest                                   # tests
+docker compose -f compose.yaml -f compose.dev.yaml watch   # run locally, reload on save
+```
+
+`musicBot2/` is the previous all-in-one bot (music plus games), still described below. It and the
+older directories (`musicBot/`, `musicBotDB/`, `8ball/`, `gacha/`, `JARPSlots/`) generally should not be modified.
+
+## musicBot2 (legacy)
+
+### Commands
 
 All commands are run from within `musicBot2/`:
 
@@ -24,7 +36,7 @@ python setup.py
 
 The bot is deployed via systemd as `musicbot2`. The `!update` Discord command triggers `update_and_restart.sh`, which pulls from `main` branch and restarts the service.
 
-## Architecture
+### Architecture
 
 **Entry point:** `main.py` — initializes the bot, loads 7 cogs/extensions, registers signal handlers for graceful shutdown, and schedules cache cleanup every 12 hours.
 
@@ -56,6 +68,6 @@ The bot is deployed via systemd as `musicbot2`. The `!update` Discord command tr
 - `error_handler.py` — logging setup and error decorators
 - `migrations.py` — SQLite schema migrations
 
-## Environment
+### Environment
 
 Requires a `.env` file in `musicBot2/` with `DISCORD_TOKEN`. The setup script creates this interactively. FFmpeg must be installed system-wide (`sudo apt install ffmpeg` on Linux).

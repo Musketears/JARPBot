@@ -1,0 +1,99 @@
+name: jarp-music image
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "jarp-music/**"
+      - "!jarp-music/**/*.md"
+      - ".github/workflows/jarp-music.yml"
+  pull_request:
+    paths: ["jarp-music/**"]
+  schedule:
+    - cron: "17 8 * * *"   # nightly: publish a new image only if a new yt-dlp is out
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+  actions: write   # for the keep-alive step below
+
+defaults:
+  run:
+    working-directory: jarp-music
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - run: uv sync --frozen
+      - run: uv run pytest -q
+
+  # Decide whether to publish. Code changes always do; the nightly run only does if yt-dlp
+  # has a new release, so the server isn't restarted every night for nothing.
+  check:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    outputs:
+      image: ${{ steps.v.outputs.image }}
+      ytdlp: ${{ steps.v.outputs.ytdlp }}
+      build: ${{ steps.v.outputs.build }}
+    steps:
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/setup-buildx-action@v3
+      - id: v
+        working-directory: .
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/jarp-music"
+          latest=$(curl -fsSL https://pypi.org/pypi/yt-dlp/json | jq -r .info.version)
+          current=$(docker buildx imagetools inspect "$image:latest" --format '{{json .Image}}' 2>/dev/null \
+            | jq -r '(if has("config") then . else (to_entries[0].value) end).config.Labels["org.jarp.yt-dlp"] // empty' || true)
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+          echo "ytdlp=$latest" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_EVENT_NAME" = schedule ] && [ "$current" = "$latest" ]; then
+            echo "yt-dlp $latest is already published; nothing to do"
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "publishing (event=$GITHUB_EVENT_NAME, published yt-dlp=${current:-none}, latest=$latest)"
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+      # GitHub turns scheduled workflows off after 60 days without commits. Re-enabling the
+      # workflow from its own scheduled run resets that timer, so the nightly check keeps going.
+      - name: Keep the nightly schedule alive
+        if: github.event_name == 'schedule'
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow enable jarp-music.yml --repo "$GITHUB_REPOSITORY"
+
+  image:
+    needs: [test, check]
+    if: needs.check.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: jarp-music
+          platforms: linux/amd64
+          push: true
+          provenance: false
+          build-args: YTDLP_VERSION=${{ needs.check.outputs.ytdlp }}
+          tags: |
+            ${{ needs.check.outputs.image }}:latest
+            ${{ needs.check.outputs.image }}:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
