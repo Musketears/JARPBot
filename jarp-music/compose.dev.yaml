@@ -1,0 +1,25 @@
+# Local development. Builds from source instead of pulling the published image, and
+# reloads the bot when you save a file:
+#
+#   docker compose -f compose.yaml -f compose.dev.yaml watch
+#
+# - editing anything in bot/      -> files are copied in and the bot restarts (no rebuild)
+# - editing pyproject.toml/uv.lock -> image rebuilds (only the dependency layer onward)
+# ./data is shared with the normal setup, so cached songs and the database carry over.
+
+services:
+  bot:
+    image: jarp-music:dev
+    build:
+      context: .
+    environment:
+      LOG_LEVEL: DEBUG
+    develop:
+      watch:
+        - path: ./bot
+          target: /app/bot
+          action: sync+restart
+        - path: ./pyproject.toml
+          action: rebuild
+        - path: ./uv.lock
+          action: rebuild

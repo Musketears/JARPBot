@@ -1,0 +1,23 @@
+# Server-specific additions. Copy to compose.override.yaml; Docker Compose merges it with
+# compose.yaml automatically, and deploy/update.sh never overwrites it.
+#
+# Example: a second VPN region. Give it its own Mullvad WireGuard key, then in .env:
+#   VPN_PROXIES=us=http://vpn:8888,se=http://vpn-se:8888
+# and switch with !region se in Discord (no restart needed).
+
+services:
+  vpn-se:
+    image: qmcgaw/gluetun:v3
+    profiles: [vpn]
+    cap_add: [NET_ADMIN]
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    environment:
+      VPN_SERVICE_PROVIDER: mullvad
+      VPN_TYPE: wireguard
+      WIREGUARD_PRIVATE_KEY: ${WIREGUARD_PRIVATE_KEY_SE:-}
+      WIREGUARD_ADDRESSES: ${WIREGUARD_ADDRESSES_SE:-}
+      SERVER_COUNTRIES: Sweden
+      HTTPPROXY: "on"
+      HTTPPROXY_LISTENING_ADDRESS: ":8888"
+    restart: unless-stopped

@@ -1,0 +1,39 @@
+# Without a VPN:   docker compose up -d
+# With a VPN:      set COMPOSE_PROFILES=vpn and the WireGuard values in .env, then docker compose up -d
+#
+# Only yt-dlp downloads go through the VPN (as an HTTP proxy). Discord traffic never does.
+#
+# On a server, deploy/update.sh replaces this file with the version on GitHub, so don't edit it
+# there: put server-specific changes (extra VPN regions, limits...) in compose.override.yaml,
+# which Docker Compose merges in automatically. See compose.override.example.yaml.
+
+services:
+  bot:
+    image: ${BOT_IMAGE:-ghcr.io/musketears/jarp-music:latest}
+    build: .
+    env_file: .env
+    volumes:
+      - ./data:/data
+    restart: unless-stopped
+    depends_on:
+      vpn:
+        condition: service_healthy
+        required: false   # only waited on when the vpn profile is on
+
+  # One gluetun container per VPN region. Each needs its own Mullvad WireGuard key.
+  vpn:
+    image: qmcgaw/gluetun:v3
+    profiles: [vpn]
+    cap_add: [NET_ADMIN]
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    environment:
+      VPN_SERVICE_PROVIDER: mullvad
+      VPN_TYPE: wireguard
+      WIREGUARD_PRIVATE_KEY: ${WIREGUARD_PRIVATE_KEY:-}
+      WIREGUARD_ADDRESSES: ${WIREGUARD_ADDRESSES:-}
+      SERVER_COUNTRIES: ${VPN_COUNTRY:-USA}
+      HTTPPROXY: "on"
+      HTTPPROXY_LISTENING_ADDRESS: ":8888"
+      TZ: ${TZ:-America/New_York}
+    restart: unless-stopped
